@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<!--
+  ============================================================================
+  MEANING BY W — LAYOUT ADMIN (INTERNAL USE ONLY)
+  ============================================================================
+  This page is for Meaning by W staff only. It is NOT linked from index.html
+  anywhere, so ordinary customers using the design tool will never see or
+  find it — but it is not truly secret: anyone who has this exact file/URL
+  could open it and see the password prompt. Treat the password as a light
+  deterrent, not real security. Do not link to this page from your website,
+  social media, or anywhere public.
+
+  WHAT THIS PAGE DOES
+  --------------------
+  Lets you rename or delete any of the 5 built-in product layouts (deleted
+  ones can be restored any time from the "Deleted built-in layouts" list),
+  and add brand-new ones (upload a background/dieline image OR a PDF, title
+  it — size in mm is optional, since customers can resize the canvas
+  themselves while designing). Changes are written to this browser's
+  localStorage under the keys "meaning_title_overrides",
+  "meaning_custom_templates" and "meaning_hidden_builtins" — index.html reads
+  those same keys on load and merges them in automatically.
+
+  PDF UPLOADS
+  -----------
+  Uses pdf.js (loaded from cdnjs, same "CDN only, no build step" approach as
+  everything else) to flatten the PDF's first page into a plain image at the
+  layout's target size. Only page 1 is used, and any text/vector layers in
+  the PDF are NOT preserved as editable — the whole page becomes one static
+  background image, same as uploading a PNG. This is how the built-in Film
+  Camera Wrapper and Scented Card Box templates were made too, except those
+  two were converted by hand outside this tool for pixel-perfect die-cut
+  accuracy (real fold lines, holes, etc.) — for anything where that level of
+  precision matters, ask your developer to do the same rather than relying
+  on this automatic flatten.
+
+  IMPORTANT LIMITATION — READ THIS
+  ----------------------------------
+  This tool has no backend/database. localStorage lives inside ONE browser
+  on ONE device. That means:
+    - A layout you add here will show up in index.html *on this same
+      browser*, e.g. if you open index.html in another tab right now (it
+      updates automatically, no need to even refresh that tab).
+    - It will NOT show up for a customer opening your Wix page on their own
+      phone or laptop — their browser has its own separate, empty
+      localStorage.
+  In short: this page is good for staging/testing a layout, or for running
+  the tool locally on a shop computer. To make a new layout available to
+  real customers everywhere, send the layout (image + title + size) back to
+  your developer to bake permanently into index.html and republish, OR add
+  real cloud storage later (a small database service) so this page and every
+  customer's browser read from the same place.
+
+  IF A NEW LAYOUT "DOESN'T WORK" WHILE YOU'RE TESTING LOCALLY
+  --------------------------------------------------------------
+  If you're opening these files by double-clicking them (a file:/// address
+  in the browser bar) rather than through a real web address, some browsers
+  — Safari especially, and sometimes Chrome — give admin.html and index.html
+  SEPARATE storage even though they're in the same folder, because each
+  local file can be treated as its own private origin. When that happens,
+  nothing you add in admin.html will ever appear in index.html, no matter
+  how many times you refresh, and there's no error message — it just looks
+  broken. This is a browser quirk, not a bug in this file.
+
+  Two ways around it:
+    1. Just deploy both files to GitHub Pages (see below) and test there —
+       once they're served from a real https:// address they always share
+       storage correctly, in every browser, guaranteed.
+    2. To test locally before deploying, run a tiny local server instead of
+       double-clicking the files. On a Mac: open Terminal, type
+         cd ~/Desktop/Meaning
+         python3 -m http.server 8000
+       then visit http://localhost:8000/admin.html and
+       http://localhost:8000/index.html in your browser (not file:// —
+       localhost). Both pages now share one real origin and storage works
+       exactly like it will on the live site. Press Control+C in Terminal to
+       stop the server when you're done.
+
+  DEPLOYMENT
+  ----------
+  Push this file to the same repo/folder as index.html and keep the same
+  filename (admin.html) so it deploys alongside it on GitHub Pages. Bookmark
+  its URL for yourself; don't add a visible link to it anywhere on the site.
+  ============================================================================
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meaning by W — Layout Admin</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,400&family=Jost:wght@300;400;500&display=swap');
+:root{
+  --linen:#FAF6F0; --forest-deep:#7A6248; --sage:#F2EADC; --ink:#2E2620;
+  --forest:#9C7C4E; --stone:#E3D6C4; --muted:#A79A87; --white:#FFFFFF;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--linen);color:var(--ink);font-family:'Jost',sans-serif;font-weight:300;}
+h1,h2{font-family:'Cormorant Garamond',serif;font-weight:400;margin:0 0 4px;}
+button{font-family:'Jost',sans-serif;cursor:pointer;}
+input{font-family:'Jost',sans-serif;}
+.wrap{max-width:1020px;margin:0 auto;padding:40px 24px 100px;}
+.btn{border:0.5px solid var(--forest-deep);background:transparent;color:var(--forest-deep);padding:9px 16px;font-size:12px;border-radius:2px;}
+.btn:hover{background:var(--forest-deep);color:var(--linen);}
+.btn-primary{background:var(--forest-deep);color:var(--linen);}
+.btn-primary:hover{background:var(--forest);}
+.btn-danger{border-color:#A85C4A;color:#A85C4A;}
+.btn-danger:hover{background:#A85C4A;color:var(--linen);}
+.card{background:var(--white);border:0.5px solid var(--stone);border-radius:4px;padding:22px 24px;margin-bottom:18px;}
+.field-row{margin-bottom:12px;}
+.field-row label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px;}
+.field-row input{width:100%;border:0.5px solid var(--stone);background:var(--linen);border-radius:2px;padding:9px 10px;font-size:13px;color:var(--ink);outline:none;}
+.field-row input:focus{border-color:var(--forest);}
+.two-col{display:flex;gap:12px;}
+.two-col > div{flex:1;}
+.layout-row{display:flex;align-items:flex-start;gap:14px;padding:14px 0;border-top:0.5px solid var(--stone);}
+.layout-row:first-child{border-top:none;}
+.thumb{width:56px;height:56px;border:0.5px solid var(--stone);border-radius:3px;background:var(--sage);flex:0 0 56px;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+.thumb img{width:100%;height:100%;object-fit:cover;}
+.layout-row .names{flex:1;display:flex;gap:8px;flex-wrap:wrap;}
+.layout-row .names input{flex:1;min-width:120px;font-size:13px;padding:7px 9px;border:0.5px solid var(--stone);border-radius:2px;background:var(--linen);color:var(--ink);}
+.layout-row .names .size-note{flex:0 0 100%;display:flex;gap:6px;align-items:center;flex-wrap:nowrap;}
+.size-note input{font-size:11px;padding:5px 7px;border:0.5px solid var(--stone);border-radius:2px;background:var(--linen);color:var(--muted);min-width:0;}
+.size-note .size-label-input{flex:1 1 auto;}
+.size-note .size-num{flex:0 0 62px;width:62px;text-align:center;}
+.btn-xs{font-size:10.5px;padding:5px 9px;}
+.layout-row .names .note-row{flex:0 0 100%;display:flex;gap:6px;align-items:flex-start;}
+.note-input{
+  flex:1;font-family:inherit;font-size:11.5px;line-height:1.5;padding:7px 9px;resize:vertical;
+  border:0.5px solid var(--stone);border-radius:2px;background:var(--linen);color:var(--ink);
+}
+.tag{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;}
+#login-screen{display:flex;align-items:center;justify-content:center;min-height:100vh;}
+#login-card{width:320px;text-align:center;}
+#login-card input{width:100%;text-align:center;margin:16px 0;padding:11px;border:0.5px solid var(--stone);border-radius:2px;font-size:14px;}
+#app-screen{display:none;}
+.note{font-size:11.5px;color:var(--muted);line-height:1.6;}
+.topline{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:24px;}
+.status-msg{font-size:12px;color:var(--forest);margin-top:8px;min-height:16px;}
+</style>
+</head>
+<body>
+
+<div id="login-screen">
+  <div id="login-card" class="card">
+    <h2>Meaning by W</h2>
+    <div class="note">Layout Admin — staff only</div>
+    <input type="password" id="login-password" placeholder="Password">
+    <button class="btn btn-primary" id="login-submit" style="width:100%;">Enter</button>
+    <div class="status-msg" id="login-error"></div>
+  </div>
+</div>
+
+<div id="app-screen">
+  <div class="wrap">
+    <div class="topline">
+      <div>
+        <h1>Layout Admin</h1>
+        <div class="note">版型管理 — changes save automatically to this browser.</div>
+      </div>
+      <a class="btn" href="index.html" target="_blank" rel="noopener">Open design tool ↗</a>
+    </div>
+
+    <div class="card">
+      <div class="note" style="margin-bottom:10px;">
+        <strong style="color:var(--ink);">Remember:</strong> layouts you rename or add here only appear on
+        <em>this</em> browser. See the comment at the top of this file's source for the full explanation
+        and the upgrade path to make changes visible to every customer.
+      </div>
+      <div class="note">
+        <strong style="color:var(--ink);">Testing and a new layout doesn't show up in the design tool?</strong>
+        If you're opening these files by double-clicking them (the address bar starts with <code>file://</code>),
+        some browsers give this page and index.html separate storage even though they're in the same folder —
+        so nothing you add here will ever appear there. This isn't a bug, it's just how local files work in some
+        browsers. Fix: either test after deploying to GitHub Pages (works correctly, guaranteed), or run
+        <code>python3 -m http.server 8000</code> from this folder in Terminal and open both pages via
+        <code>http://localhost:8000/…</code> instead of double-clicking them. Full details in this file's source comment.
+      </div>
+    </div>
+
+    <div class="card" id="publish-card">
+      <h2 style="font-size:19px;margin-bottom:8px;">Publish to customers 發佈給客戶</h2>
+      <p style="font-size:12px;line-height:1.7;color:var(--muted);margin:0 0 14px;">
+        Everything you change on this page is saved <strong>in this browser only</strong> — it is a
+        preview. Customers will not see your notes, renames or size edits until they are built into
+        <code>index.html</code>. Press the button, then paste the copied text over the
+        <code>var PUBLISHED = {…}</code> block near the top of <code>index.html</code> and re-upload it.<br>
+        <span style="color:var(--ink);">此頁的修改只存在這台瀏覽器。要讓客戶看到，請按下方按鈕並將內容貼進 index.html。</span>
+      </p>
+      <button class="btn btn-primary" id="btn-copy-publish">Copy publishing code 複製發佈代碼</button>
+      <div id="publish-status" style="font-size:11.5px;color:var(--forest);margin-top:8px;min-height:15px;"></div>
+      <textarea id="publish-out" readonly rows="6"
+        style="width:100%;margin-top:10px;display:none;font-family:ui-monospace,Menlo,monospace;font-size:11px;
+               line-height:1.5;padding:10px;border:0.5px solid var(--stone);border-radius:3px;
+               background:var(--linen);color:var(--ink);resize:vertical;"></textarea>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:19px;margin-bottom:14px;">Current layouts 目前版型</h2>
+      <div id="layout-list"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:19px;margin-bottom:14px;">Add new layout 新增版型</h2>
+      <div class="field-row"><label>Title — English</label><input type="text" id="add-nameEn"></div>
+      <div class="field-row"><label>Title — 中文</label><input type="text" id="add-nameZh"></div>
+      <div class="two-col">
+        <div class="field-row"><label>Width (mm) — optional</label><input type="number" id="add-widthMM" min="10"></div>
+        <div class="field-row"><label>Height (mm) — optional</label><input type="number" id="add-heightMM" min="10"></div>
+      </div>
+      <div class="note" style="margin:-4px 0 12px;">Leave size blank if you're not sure — customers can resize the canvas themselves while designing. A starting size will be picked automatically.</div>
+      <div class="field-row">
+        <label>Background / dieline — image or PDF (optional)</label>
+        <input type="file" id="add-bgimage" accept="image/png,image/jpeg,image/svg+xml,image/webp,application/pdf,.pdf">
+        <div class="note" style="margin-top:6px;">Accepts PNG, JPG, SVG, WebP, or PDF. For a PDF, only the <strong>first page</strong> is used and it's flattened to a plain image — any text/vector layers in it won't stay editable.</div>
+      </div>
+      <button class="btn btn-primary" id="btn-add-layout">Add layout</button>
+      <div class="status-msg" id="add-status"></div>
+    </div>
+
+    <div class="card" id="hidden-card" style="display:none;">
+      <h2 style="font-size:19px;margin-bottom:14px;">Deleted built-in layouts 已刪除的內建版型</h2>
+      <div class="note" style="margin-bottom:10px;">Hidden from the design tool and from the list above. Restore any time.</div>
+      <div id="hidden-list"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+"use strict";
+var ADMIN_PASSWORD = "Ww!0918156510";
+var MM = 96/25.4;
+// The design canvas displays at ~96dpi (MM px/mm), but rasterizing uploads at
+// that bare screen resolution looks soft/blurry the moment a customer zooms
+// in, and prints poorly. Render at this many times that resolution instead —
+// index.html always scales the stored image back down to fit the canvas, so
+// a higher-res source only ever makes it look sharper, never changes layout.
+// (This is exactly why the hand-built camera/box templates look crisp: those
+// are real vector paths, not raster images — a raster upload can't quite
+// match that, but this gets it close.)
+var RASTER_MULTIPLIER = 4;
+if(window.pdfjsLib){
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+// Must stay in step with BUILT_IN_TEMPLATES in index.html — same ids, since
+// renames and deletions are stored against the id.
+var BUILT_INS = [
+  {id:1,  nameEn:"Film Camera Wrapper",     nameZh:"底片相機包裝", kind:"camera", sizeLabel:"254 × 89 mm"},
+  {id:2,  nameEn:"Scented Card Box",        nameZh:"香氛卡片盒",   kind:"box",    sizeLabel:"254 × 159 mm"},
+  {id:10, nameEn:"Love Seeds Card",         nameZh:"種子卡",       kind:"svg",    sizeLabel:"80 × 120 mm"},
+  {id:11, nameEn:"Add-on Card Box",         nameZh:"加購卡片盒",   kind:"svg",    sizeLabel:"105 × 15 × 100 mm"},
+  {id:12, nameEn:"Weekend Incense Set",     nameZh:"週末香氛組",   kind:"svg",    sizeLabel:"100 × 80 mm"},
+  {id:13, nameEn:"Tear-off Pocket Tissue",  nameZh:"隨身抽取面紙", kind:"svg",    sizeLabel:"403 × 230 mm"},
+  {id:14, nameEn:"A Cup of Drip Coffee",    nameZh:"濾掛咖啡",     kind:"svg",    sizeLabel:"100 × 125 mm"},
+  {id:15, nameEn:"Add-on Gift Box",         nameZh:"加購禮盒",     kind:"svg",    sizeLabel:"156 × 108 × 40 mm"},
+  {id:16, nameEn:"Sample Box",              nameZh:"樣品盒",       kind:"svg",    sizeLabel:"199 × 157 mm"}
+];
+
+function getOverrides(){
+  try { return JSON.parse(localStorage.getItem("meaning_title_overrides") || "{}"); } catch(e){ return {}; }
+}
+function saveOverrides(o){ localStorage.setItem("meaning_title_overrides", JSON.stringify(o)); }
+function getCustoms(){
+  try { return JSON.parse(localStorage.getItem("meaning_custom_templates") || "[]"); } catch(e){ return []; }
+}
+function saveCustoms(list){ localStorage.setItem("meaning_custom_templates", JSON.stringify(list)); }
+function getHiddenBuiltins(){
+  try { return JSON.parse(localStorage.getItem("meaning_hidden_builtins") || "[]"); } catch(e){ return []; }
+}
+function saveHiddenBuiltins(list){ localStorage.setItem("meaning_hidden_builtins", JSON.stringify(list)); }
+// Size edits for any layout, built-in included. Kept apart from the layout
+// data itself so a built-in's original size is never lost and "Reset" works.
+function getSizeOverrides(){
+  try { return JSON.parse(localStorage.getItem("meaning_size_overrides") || "{}"); } catch(e){ return {}; }
+}
+function saveSizeOverrides(o){ localStorage.setItem("meaning_size_overrides", JSON.stringify(o)); }
+// Design notes shown to the customer when they pick a layout — the guidance
+// Meaning would otherwise have to repeat by email ("keep 5mm clear of the
+// fold", "the back panel prints in one colour only", and so on).
+function getNotes(){
+  try { return JSON.parse(localStorage.getItem("meaning_layout_notes") || "{}"); } catch(e){ return {}; }
+}
+function saveNotes(o){ localStorage.setItem("meaning_layout_notes", JSON.stringify(o)); }
+
+function currentLayouts(){
+  var overrides = getOverrides();
+  var hidden = getHiddenBuiltins();
+  var sizes = getSizeOverrides();
+  var builtIns = BUILT_INS
+    .filter(function(b){ return hidden.indexOf(b.id) === -1; })
+    .map(function(b){
+      var o = overrides[b.id];
+      return {id:b.id, nameEn:(o?o.nameEn:b.nameEn), nameZh:(o?o.nameZh:b.nameZh),
+              kind:b.kind, sizeLabel:b.sizeLabel, builtIn:true};
+    });
+  var customs = getCustoms().map(function(c){ c.builtIn = false; return c; });
+  return builtIns.concat(customs).map(function(t){
+    var s = sizes[t.id];
+    if(s){
+      if(s.sizeLabel) t.sizeLabel = s.sizeLabel;
+      if(s.widthMM > 0)  t.widthMM  = s.widthMM;
+      if(s.heightMM > 0) t.heightMM = s.heightMM;
+      t.sizeEdited = true;
+    }
+    return t;
+  });
+}
+
+function renderList(){
+  var wrap = document.getElementById("layout-list");
+  wrap.innerHTML = "";
+  currentLayouts().forEach(function(t){
+    var row = document.createElement("div");
+    row.className = "layout-row";
+
+    var thumb = document.createElement("div");
+    thumb.className = "thumb";
+    thumb.innerHTML = t.bgImage
+      ? '<img src="'+t.bgImage+'">'
+      : '<span style="font-size:9px;color:var(--muted);text-align:center;">'+(t.builtIn?"built-in":"no image")+'</span>';
+    row.appendChild(thumb);
+
+    var names = document.createElement("div");
+    names.className = "names";
+    var enInput = document.createElement("input");
+    enInput.value = t.nameEn; enInput.placeholder = "Title (English)";
+    var zhInput = document.createElement("input");
+    zhInput.value = t.nameZh; zhInput.placeholder = "標題 (中文)";
+    names.appendChild(enInput); names.appendChild(zhInput);
+
+    // Editable size. The label is free text (products are quoted as
+    // W × D × H), while the two number fields are the actual design canvas in
+    // mm — leave those blank to keep the layout's real dimensions.
+    var size = document.createElement("div");
+    size.className = "size-note";
+    var labelInput = document.createElement("input");
+    labelInput.className = "size-label-input";
+    labelInput.value = t.sizeLabel || "";
+    labelInput.placeholder = "Size shown to customer, e.g. 105 × 15 × 100 mm";
+    var wIn = document.createElement("input");
+    wIn.type = "number"; wIn.className = "size-num"; wIn.placeholder = "W mm";
+    wIn.value = t.widthMM ? Math.round(t.widthMM) : "";
+    var hIn = document.createElement("input");
+    hIn.type = "number"; hIn.className = "size-num"; hIn.placeholder = "H mm";
+    hIn.value = t.heightMM ? Math.round(t.heightMM) : "";
+
+    var sizeSave = document.createElement("button");
+    sizeSave.className = "btn btn-xs"; sizeSave.textContent = "Save size";
+    sizeSave.addEventListener("click", function(){
+      var all = getSizeOverrides();
+      all[t.id] = {
+        sizeLabel: labelInput.value.trim(),
+        widthMM: parseFloat(wIn.value) || 0,
+        heightMM: parseFloat(hIn.value) || 0
+      };
+      saveSizeOverrides(all);
+      sizeSave.textContent = "Saved ✓";
+      setTimeout(function(){ sizeSave.textContent = "Save size"; renderList(); }, 900);
+    });
+
+    var sizeReset = document.createElement("button");
+    sizeReset.className = "btn btn-xs";
+    sizeReset.textContent = "Reset";
+    sizeReset.title = "Go back to this layout's original size";
+    sizeReset.style.display = t.sizeEdited ? "" : "none";
+    sizeReset.addEventListener("click", function(){
+      var all = getSizeOverrides();
+      delete all[t.id];
+      saveSizeOverrides(all);
+      renderList();
+    });
+
+    size.appendChild(labelInput);
+    size.appendChild(wIn);
+    size.appendChild(hIn);
+    size.appendChild(sizeSave);
+    size.appendChild(sizeReset);
+    names.appendChild(size);
+
+    // Design note the customer sees when they open this layout
+    var noteWrap = document.createElement("div");
+    noteWrap.className = "note-row";
+    var noteBox = document.createElement("textarea");
+    noteBox.className = "note-input";
+    noteBox.rows = 2;
+    noteBox.placeholder = "Design note for customers — e.g. keep text 5mm clear of fold lines; back panel prints one colour only.";
+    noteBox.value = getNotes()[t.id] || "";
+    var noteSave = document.createElement("button");
+    noteSave.className = "btn btn-xs"; noteSave.textContent = "Save note";
+    noteSave.addEventListener("click", function(){
+      var all = getNotes();
+      var v = noteBox.value.trim();
+      if(v) all[t.id] = v; else delete all[t.id];
+      saveNotes(all);
+      noteSave.textContent = "Saved ✓";
+      setTimeout(function(){ noteSave.textContent = "Save note"; }, 1100);
+    });
+    noteWrap.appendChild(noteBox);
+    noteWrap.appendChild(noteSave);
+    names.appendChild(noteWrap);
+    row.appendChild(names);
+
+    var saveBtn = document.createElement("button");
+    saveBtn.className = "btn"; saveBtn.textContent = "Save";
+    saveBtn.addEventListener("click", function(){
+      renameLayout(t, enInput.value.trim(), zhInput.value.trim());
+      saveBtn.textContent = "Saved ✓";
+      setTimeout(function(){ saveBtn.textContent = "Save"; }, 1200);
+    });
+    row.appendChild(saveBtn);
+
+    var delBtn = document.createElement("button");
+    delBtn.className = "btn btn-danger"; delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", function(){
+      if(!confirm('Delete "'+t.nameEn+'"? '+(t.builtIn ? "You can restore it later from the list below." : "This cannot be undone.")))return;
+      if(t.builtIn){
+        var hidden = getHiddenBuiltins();
+        if(hidden.indexOf(t.id) === -1) hidden.push(t.id);
+        saveHiddenBuiltins(hidden);
+      } else {
+        var list = getCustoms().filter(function(c){ return c.id !== t.id; });
+        saveCustoms(list);
+      }
+      renderList();
+      renderHiddenList();
+    });
+    row.appendChild(delBtn);
+
+    if(t.builtIn){
+      var tag = document.createElement("span");
+      tag.className = "tag"; tag.textContent = "built-in";
+      row.appendChild(tag);
+    }
+
+    wrap.appendChild(row);
+  });
+}
+
+function renderHiddenList(){
+  var hidden = getHiddenBuiltins();
+  var card = document.getElementById("hidden-card");
+  var wrap = document.getElementById("hidden-list");
+  wrap.innerHTML = "";
+  if(!hidden.length){ card.style.display = "none"; return; }
+  card.style.display = "block";
+  var overrides = getOverrides();
+  hidden.forEach(function(id){
+    var b = BUILT_INS.find(function(x){ return x.id === id; });
+    if(!b) return;
+    var o = overrides[id];
+    var name = (o?o.nameEn:b.nameEn) + " / " + (o?o.nameZh:b.nameZh);
+    var row = document.createElement("div");
+    row.className = "layout-row";
+    row.innerHTML = '<div style="flex:1;font-size:13px;">'+name+'</div>';
+    var restoreBtn = document.createElement("button");
+    restoreBtn.className = "btn"; restoreBtn.textContent = "Restore";
+    restoreBtn.addEventListener("click", function(){
+      saveHiddenBuiltins(getHiddenBuiltins().filter(function(x){ return x !== id; }));
+      renderList();
+      renderHiddenList();
+    });
+    row.appendChild(restoreBtn);
+    wrap.appendChild(row);
+  });
+}
+
+function renameLayout(t, nameEn, nameZh){
+  if(!nameEn || !nameZh) return;
+  if(t.builtIn){
+    var overrides = getOverrides();
+    overrides[t.id] = {nameEn:nameEn, nameZh:nameZh};
+    saveOverrides(overrides);
+  } else {
+    var list = getCustoms();
+    var item = list.find(function(c){ return c.id === t.id; });
+    if(item){ item.nameEn = nameEn; item.nameZh = nameZh; saveCustoms(list); }
+  }
+}
+
+function nextCustomId(){
+  var list = getCustoms();
+  var max = 99;
+  list.forEach(function(c){ if(c.id > max) max = c.id; });
+  return max + 1;
+}
+
+function isPdfFile(file){
+  return file.type === "application/pdf" || /\.pdf$/i.test(file.name||"");
+}
+
+// Rasterize the uploaded image OR the first page of an uploaded PDF to the
+// EXACT pixel size the design canvas will use (widthMM/heightMM * MM),
+// regardless of source format or its embedded width/height metadata. This is
+// what fixes layouts that looked fine in a thumbnail but failed to appear in
+// the actual design canvas (a mismatch between a source file's internal size
+// and its real pixel dimensions).
+function rasterizeToSize(file, pxWidth, pxHeight, callback){
+  if(isPdfFile(file)){
+    rasterizePdfToSize(file, pxWidth, pxHeight, callback);
+    return;
+  }
+  var reader = new FileReader();
+  reader.onload = function(evt){
+    var img = new Image();
+    img.onload = function(){
+      try {
+        var cnv = document.createElement("canvas");
+        cnv.width = pxWidth; cnv.height = pxHeight;
+        var ctx = cnv.getContext("2d");
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high"; // browsers default to a cheaper/blurrier filter otherwise
+        ctx.drawImage(img, 0, 0, pxWidth, pxHeight);
+        callback(cnv.toDataURL("image/png"));
+      } catch(err){
+        // some SVG exports (embedded external refs, foreignObject, etc.) can
+        // "taint" the canvas and make toDataURL throw — without this catch
+        // that error is silently swallowed inside the onload handler and the
+        // status message is left stuck on "Processing…" forever
+        console.error("Rasterize failed:", err);
+        callback(null);
+      }
+    };
+    img.onerror = function(){ callback(null); };
+    img.src = evt.target.result;
+  };
+  reader.onerror = function(){ callback(null); };
+  reader.readAsDataURL(file);
+}
+
+// Renders page 1 of a PDF directly onto a canvas at the exact target pixel
+// size, in a single pdf.js render pass (no intermediate canvas / stretch
+// step — see comment inside the function for why that matters).
+function rasterizePdfToSize(file, pxWidth, pxHeight, callback){
+  if(!window.pdfjsLib){ callback(null); return; }
+  var reader = new FileReader();
+  reader.onload = function(evt){
+    pdfjsLib.getDocument({data:new Uint8Array(evt.target.result)}).promise.then(function(pdf){
+      return pdf.getPage(1);
+    }).then(function(page){
+      var baseVp = page.getViewport({scale:1});
+      // Render straight onto a canvas that's already the exact target pixel
+      // size, in one pass. The old version rendered to an intermediate
+      // canvas and then did a second full-canvas drawImage stretch onto the
+      // final size — that second resample pass is what was softening PDFs
+      // even though pdf.js's own vector render is crisp. "cover"-style
+      // scale (max of the two ratios) so the dieline fills the canvas
+      // instead of being non-uniformly stretched if the admin's typed
+      // width/height doesn't exactly match the PDF's own aspect ratio.
+      var scale = Math.max(pxWidth / baseVp.width, pxHeight / baseVp.height);
+      var vp = page.getViewport({scale:scale});
+      var cnv = document.createElement("canvas");
+      cnv.width = pxWidth; cnv.height = pxHeight;
+      var ctx = cnv.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high"; // only matters for raster images embedded inside the PDF
+      ctx.fillStyle = "#ffffff"; // PDFs are often transparent — give it a solid backing
+      ctx.fillRect(0, 0, pxWidth, pxHeight);
+      return page.render({canvasContext:ctx, viewport:vp}).promise.then(function(){ return cnv; });
+    }).then(function(cnv){
+      callback(cnv.toDataURL("image/png"));
+    }).catch(function(err){
+      console.error("PDF render failed:", err);
+      callback(null);
+    });
+  };
+  reader.onerror = function(){ callback(null); };
+  reader.readAsArrayBuffer(file);
+}
+
+// Natural aspect-ratio dimensions of an uploaded file (image, or PDF page 1),
+// used only to pick a sensible default canvas size when the admin leaves the
+// width/height fields blank.
+function getSourceDimensions(file, callback){
+  if(isPdfFile(file)){
+    if(!window.pdfjsLib){ callback(null, null); return; }
+    var reader = new FileReader();
+    reader.onload = function(evt){
+      pdfjsLib.getDocument({data:new Uint8Array(evt.target.result)}).promise.then(function(pdf){
+        return pdf.getPage(1);
+      }).then(function(page){
+        var vp = page.getViewport({scale:1});
+        callback(vp.width, vp.height);
+      }).catch(function(){ callback(null, null); });
+    };
+    reader.onerror = function(){ callback(null, null); };
+    reader.readAsArrayBuffer(file);
+  } else {
+    var reader2 = new FileReader();
+    reader2.onload = function(evt){
+      var img = new Image();
+      img.onload = function(){ callback(img.naturalWidth, img.naturalHeight); };
+      img.onerror = function(){ callback(null, null); };
+      img.src = evt.target.result;
+    };
+    reader2.readAsDataURL(file);
+  }
+}
+
+var DEFAULT_SIZE_MM = 100; // fallback square size when nothing else is known
+
+function addLayoutWithSize(nameEn, nameZh, widthMM, heightMM, bgImageDataURL, status){
+  var list = getCustoms();
+  list.push({id:nextCustomId(), nameEn:nameEn, nameZh:nameZh, widthMM:widthMM, heightMM:heightMM, kind:"custom", bgImage:bgImageDataURL});
+  try {
+    saveCustoms(list);
+  } catch(e){
+    status.textContent = "This browser's storage is full, so the layout couldn't be saved. Try a smaller image/PDF, or delete an old layout first.";
+    return;
+  }
+  document.getElementById("add-nameEn").value = "";
+  document.getElementById("add-nameZh").value = "";
+  document.getElementById("add-widthMM").value = "";
+  document.getElementById("add-heightMM").value = "";
+  document.getElementById("add-bgimage").value = "";
+  status.textContent = "Added ✓ — open the design tool to see it. Customers can resize it while designing.";
+  renderList();
+}
+
+/* Turns everything stored in this browser into the PUBLISHED block that
+   index.html ships to customers. Custom uploaded layouts are deliberately not
+   included — they are base64 images and belong in the layout data itself, not
+   in a settings object. */
+function buildPublishSnippet(){
+  var sizes = getSizeOverrides(), cleanSizes = {};
+  Object.keys(sizes).forEach(function(k){
+    var v = sizes[k], out = {};
+    if(v.sizeLabel) out.sizeLabel = v.sizeLabel;
+    if(v.widthMM > 0)  out.widthMM  = v.widthMM;
+    if(v.heightMM > 0) out.heightMM = v.heightMM;
+    if(Object.keys(out).length) cleanSizes[k] = out;
+  });
+  return "var PUBLISHED = " + JSON.stringify({
+    notes:  getNotes(),
+    titles: getOverrides(),
+    sizes:  cleanSizes,
+    hidden: getHiddenBuiltins()
+  }, null, 2) + ";";
+}
+
+function wireApp(){
+  document.getElementById("btn-copy-publish").addEventListener("click", function(){
+    var out = document.getElementById("publish-out");
+    var status = document.getElementById("publish-status");
+    out.value = buildPublishSnippet();
+    out.style.display = "block";
+    out.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch(e){}
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(out.value).then(function(){
+        status.textContent = "Copied ✓ — now paste it over the PUBLISHED block in index.html.";
+      }, function(){
+        status.textContent = ok ? "Copied ✓ — paste it into index.html."
+                                : "Select the text below and copy it manually.";
+      });
+    } else {
+      status.textContent = ok ? "Copied ✓ — paste it into index.html."
+                              : "Select the text below and copy it manually.";
+    }
+  });
+
+  document.getElementById("btn-add-layout").addEventListener("click", function(){
+    var nameEn = document.getElementById("add-nameEn").value.trim();
+    var nameZh = document.getElementById("add-nameZh").value.trim();
+    var widthInput = document.getElementById("add-widthMM").value;
+    var heightInput = document.getElementById("add-heightMM").value;
+    var widthMM = parseFloat(widthInput);
+    var heightMM = parseFloat(heightInput);
+    var fileInput = document.getElementById("add-bgimage");
+    var status = document.getElementById("add-status");
+    if(!nameEn || !nameZh){
+      status.textContent = "Please fill in a title (English + Chinese).";
+      return;
+    }
+    var file = fileInput.files[0];
+    var haveWidth = widthInput !== "" && !isNaN(widthMM) && widthMM > 0;
+    var haveHeight = heightInput !== "" && !isNaN(heightMM) && heightMM > 0;
+
+    if(haveWidth && haveHeight){
+      if(file){
+        status.textContent = isPdfFile(file) ? "Rendering PDF…" : "Processing…";
+        var settled1 = false;
+        setTimeout(function(){
+          if(!settled1) status.textContent = "Still working… large files or PDFs can take a moment. If this doesn't finish, try a smaller file.";
+        }, 8000);
+        rasterizeToSize(file, Math.round(widthMM*MM*RASTER_MULTIPLIER), Math.round(heightMM*MM*RASTER_MULTIPLIER), function(dataURL){
+          settled1 = true;
+          if(!dataURL){ status.textContent = "Couldn't read that file — please try a different image or PDF."; return; }
+          addLayoutWithSize(nameEn, nameZh, widthMM, heightMM, dataURL, status);
+        });
+      } else {
+        addLayoutWithSize(nameEn, nameZh, widthMM, heightMM, null, status);
+      }
+      return;
+    }
+
+    // no size given (or only one dimension) — pick a sensible default automatically.
+    // With a file: keep its aspect ratio (image, or PDF page 1), longer side = DEFAULT_SIZE_MM.
+    // Without: a DEFAULT_SIZE_MM square. Either way the customer can resize freely later.
+    if(file){
+      status.textContent = isPdfFile(file) ? "Reading PDF…" : "Reading image…";
+      var settled2 = false;
+      setTimeout(function(){
+        if(!settled2) status.textContent = "Still working… large files or PDFs can take a moment. If this doesn't finish, try a smaller file.";
+      }, 8000);
+      getSourceDimensions(file, function(natW, natH){
+        var ratio = (natW && natH) ? natW/natH : 1;
+        var w = ratio >= 1 ? DEFAULT_SIZE_MM : DEFAULT_SIZE_MM*ratio;
+        var h = ratio >= 1 ? DEFAULT_SIZE_MM/ratio : DEFAULT_SIZE_MM;
+        if(haveWidth){ w = widthMM; h = widthMM/ratio; }
+        if(haveHeight){ h = heightMM; w = heightMM*ratio; }
+        var pxW = Math.round(w*MM*RASTER_MULTIPLIER), pxH = Math.round(h*MM*RASTER_MULTIPLIER);
+        status.textContent = isPdfFile(file) ? "Rendering PDF…" : "Processing…";
+        rasterizeToSize(file, pxW, pxH, function(dataURL){
+          settled2 = true;
+          if(!dataURL){ status.textContent = "Couldn't read that file — please try a different image or PDF."; return; }
+          addLayoutWithSize(nameEn, nameZh, w, h, dataURL, status);
+        });
+      });
+    } else {
+      var w2 = haveWidth ? widthMM : DEFAULT_SIZE_MM;
+      var h2 = haveHeight ? heightMM : DEFAULT_SIZE_MM;
+      addLayoutWithSize(nameEn, nameZh, w2, h2, null, status);
+    }
+  });
+  renderList();
+  renderHiddenList();
+}
+
+document.getElementById("login-submit").addEventListener("click", tryLogin);
+document.getElementById("login-password").addEventListener("keydown", function(e){
+  if(e.key === "Enter") tryLogin();
+});
+function tryLogin(){
+  var pw = document.getElementById("login-password").value;
+  if(pw === ADMIN_PASSWORD){
+    document.getElementById("login-screen").style.display = "none";
+    document.getElementById("app-screen").style.display = "block";
+    wireApp();
+  } else {
+    document.getElementById("login-error").textContent = "Incorrect password.";
+  }
+}
+})();
+</script>
+</body>
+</html>
