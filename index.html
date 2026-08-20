@@ -675,13 +675,48 @@ var PRODUCT_LAYOUTS = [{"id":"loveseeds","nameEn":"Love Seeds Card","nameZh":"�
    To publish edits made in admin.html: open admin.html, press
    "Copy publishing code", and paste the result over this object.
    ============================================================================ */
-var PUBLISHED = {
-  notes:  {},   // layout id -> design note shown above the canvas
-  titles: {},   // layout id -> {nameEn, nameZh}
-  sizes:  {},   // layout id -> {sizeLabel, widthMM, heightMM}
-  hidden: []    // layout ids removed from the picker
+ var PUBLISHED = {
+  "notes": {},
+  "titles": {
+    "1": {
+      "nameEn": "Film Camera Wrapper",
+      "nameZh": "底片相機"
+    },
+    "10": {
+      "nameEn": "Love Seeds Card",
+      "nameZh": "種子卡"
+    },
+    "11": {
+      "nameEn": "Add-on Box",
+      "nameZh": "加購紙盒"
+    },
+    "12": {
+      "nameEn": "Add -on Card",
+      "nameZh": "加購卡頭"
+    },
+    "13": {
+      "nameEn": "Tears-off Pocket Tissue",
+      "nameZh": "衛生紙隨身包"
+    },
+    "14": {
+      "nameEn": "A Cup of Drip Coffee",
+      "nameZh": "濾掛咖啡包"
+    },
+    "15": {
+      "nameEn": "Add-on Gift Box",
+      "nameZh": "加購禮盒"
+    },
+    "16": {
+      "nameEn": "Weekend Incense Set",
+      "nameZh": "線香組盒"
+    }
+  },
+  "sizes": {},
+  "hidden": [
+    2
+  ]
 };
-
+  
 // Flash-window position on the Film Camera front panel, in mm, taken from the
 // factory dieline drawing (the dashed circle marked 閃燈位置 / flash position).
 var CAMERA_FLASH = {x:101.5, y:52, r:4};
