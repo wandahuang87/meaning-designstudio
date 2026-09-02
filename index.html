@@ -139,6 +139,17 @@ input,select,textarea{font-family:'Jost',sans-serif;}
 .btn-sm{padding:7px 12px;font-size:11px;}
 .btn:disabled{opacity:0.4;cursor:not-allowed;pointer-events:none;}
 
+/* ---- Unfinished-work bar ---- */
+#draft-bar{
+  display:none;align-items:center;gap:10px;flex-wrap:wrap;
+  margin:0 20px 10px;padding:11px 16px;
+  background:var(--card);border:0.5px solid var(--hairline);
+  border-left:2.5px solid var(--forest);
+  border-radius:10px;box-shadow:var(--card-shadow);
+  font-size:12px;color:var(--ink);
+}
+#draft-bar #draft-text{flex:1;min-width:200px;}
+
 /* ---- Template thumbnails strip ---- */
 #template-strip{
   display:flex;gap:9px;padding:2px 20px 14px;flex:0 0 auto;
@@ -427,6 +438,12 @@ hr.divider{border:none;border-top:0.5px solid var(--stone);margin:16px 0;}
     </div>
   </div>
 
+  <div id="draft-bar">
+    <span id="draft-text"></span>
+    <button class="btn btn-sm btn-primary" id="draft-restore">Restore it 復原</button>
+    <button class="btn btn-sm btn-ghost" id="draft-dismiss">Start fresh 重新開始</button>
+  </div>
+
   <div id="template-strip"></div>
 
   <div id="main">
@@ -675,48 +692,13 @@ var PRODUCT_LAYOUTS = [{"id":"loveseeds","nameEn":"Love Seeds Card","nameZh":"�
    To publish edits made in admin.html: open admin.html, press
    "Copy publishing code", and paste the result over this object.
    ============================================================================ */
- var PUBLISHED = {
-  "notes": {},
-  "titles": {
-    "1": {
-      "nameEn": "Film Camera Wrapper",
-      "nameZh": "底片相機"
-    },
-    "10": {
-      "nameEn": "Love Seeds Card",
-      "nameZh": "種子卡"
-    },
-    "11": {
-      "nameEn": "Add-on Box",
-      "nameZh": "加購紙盒"
-    },
-    "12": {
-      "nameEn": "Add -on Card",
-      "nameZh": "加購卡頭"
-    },
-    "13": {
-      "nameEn": "Tears-off Pocket Tissue",
-      "nameZh": "衛生紙隨身包"
-    },
-    "14": {
-      "nameEn": "A Cup of Drip Coffee",
-      "nameZh": "濾掛咖啡包"
-    },
-    "15": {
-      "nameEn": "Add-on Gift Box",
-      "nameZh": "加購禮盒"
-    },
-    "16": {
-      "nameEn": "Weekend Incense Set",
-      "nameZh": "線香組盒"
-    }
-  },
-  "sizes": {},
-  "hidden": [
-    2
-  ]
+var PUBLISHED = {
+  notes:  {},   // layout id -> design note shown above the canvas
+  titles: {},   // layout id -> {nameEn, nameZh}
+  sizes:  {},   // layout id -> {sizeLabel, widthMM, heightMM}
+  hidden: []    // layout ids removed from the picker
 };
-  
+
 // Flash-window position on the Film Camera front panel, in mm, taken from the
 // factory dieline drawing (the dashed circle marked 閃燈位置 / flash position).
 var CAMERA_FLASH = {x:101.5, y:52, r:4};
@@ -902,8 +884,15 @@ window.addEventListener("load", function(){
   buildElementColorSwatches();
   buildDecoLibrary();
   initCanvas();
+  bootDraft = readDraft();      // read BEFORE the first template load can save over it
   loadTemplate(TEMPLATES[0]);
   wireUI();
+  offerDraftRestore();
+  // Building the first template queued a debounced save. Left alone it lands a
+  // second later and writes that empty canvas over the stored draft, so drop it
+  // before arming; only real edits from here on should persist.
+  clearTimeout(draftTimer);
+  draftReady = true;
 });
 
 function initCanvas(){
@@ -997,7 +986,13 @@ function buildTemplateStrip(){
       '<div class="tpl-icon">'+iconHTML+'</div>'+
       '<div class="tpl-name">'+t.nameEn+'<br><span class="zh">'+t.nameZh+'</span></div>'+
       '<div class="tpl-size">'+sizeText+'</div>';
-    btn.addEventListener("click", function(){ loadTemplate(t); });
+    btn.addEventListener("click", function(){
+      var prior = faceDesigns[t.id + ":0"];
+      skipTemplateArt = !!(prior && prior.length);
+      loadTemplate(t);
+      skipTemplateArt = false;
+      if(prior && prior.length) restoreObjects(prior, svgLoadToken);
+    });
     wrap.appendChild(btn);
   });
 }
@@ -1011,7 +1006,24 @@ function setActiveThumb(id){
 /* ============================================================================
    LOAD TEMPLATE — builds locked dieline background + editable-zone tint
    ============================================================================ */
+var suppressStash = false;    // set while restoring, so a draft isn't overwritten
+/* Set while re-applying a saved face. The saved objects already include that
+   face's printed artwork, so letting the template lay down its own copy too
+   left every logo doubled after a front/back switch. */
+var skipTemplateArt = false;
+/* True while a face's artwork is still being parsed. Serialising the canvas in
+   that window captures an empty board, so a switch made mid-load must not be
+   allowed to write that emptiness over the face's real saved contents. */
+var faceLoading = false;
+
 function loadTemplate(t, faceIndex){
+  // Keep whatever is on the canvas now: switching layouts used to clear it
+  // with no way back. Guarded during a draft restore, where faceDesigns has
+  // just been populated from storage and must not be clobbered.
+  if(!suppressStash && !faceLoading && currentTemplate && canvas){
+    var live = serializeUserObjects();
+    if(live.length) faceDesigns[currentTemplate.id + ":" + currentFaceIndex] = live;
+  }
   currentTemplate = t;
   currentFaceIndex = faceIndex || 0;
   setActiveThumb(t.id);
@@ -1272,9 +1284,11 @@ function buildSvgTemplate(t, faceIndex){
   var token = ++svgLoadToken;
   var pending = (face.svg ? 1 : 0) + (face.art ? 1 : 0);
   if(!pending) return;
+  faceLoading = true;
 
   function settle(){
     if(--pending > 0) return;
+    if(token === svgLoadToken) faceLoading = false;
     canvas.requestRenderAll();
     // loadTemplate() already pushed a baseline history entry, but that ran
     // before these async parses finished, so it captured an empty canvas.
@@ -1313,7 +1327,7 @@ function buildSvgTemplate(t, faceIndex){
   }
 
   // ---- printed artwork: logos and lettering the customer may move or delete ----
-  if(face.art){
+  if(face.art && !skipTemplateArt){
     var a = face.art;
     fabric.loadSVGFromString(a.svg, function(objects, options){
       if(token !== svgLoadToken) return settle();
@@ -1397,20 +1411,31 @@ function serializeUserObjects(){
 
 function switchFace(idx){
   if(idx === currentFaceIndex) return;
-  var key = currentTemplate.id + ":" + currentFaceIndex;
-  faceDesigns[key] = serializeUserObjects();
+  if(!faceLoading){
+    faceDesigns[currentTemplate.id + ":" + currentFaceIndex] = serializeUserObjects();
+    saveDraft();
+  }
 
   var t = currentTemplate;
-  loadTemplate(t, idx);
-
   var restore = faceDesigns[t.id + ":" + idx];
-  if(restore && restore.length){
-    fabric.util.enlivenObjects(restore, function(objs){
-      objs.forEach(function(o){ canvas.add(o); });
-      canvas.requestRenderAll();
-      pushHistory();
-    });
-  }
+  var hasSaved = !!(restore && restore.length);
+
+  skipTemplateArt = hasSaved;
+  loadTemplate(t, idx);
+  skipTemplateArt = false;
+
+  if(hasSaved) restoreObjects(restore, svgLoadToken);
+}
+
+/* Re-add a saved face's objects, but only if this load is still the current
+   one — a faster click will have bumped svgLoadToken past ours. */
+function restoreObjects(objects, token){
+  fabric.util.enlivenObjects(objects, function(objs){
+    if(token !== svgLoadToken) return;
+    objs.forEach(function(o){ canvas.add(o); });
+    canvas.requestRenderAll();
+    pushHistory();
+  });
 }
 
 function buildPlaceholderTemplate(t){
@@ -1477,6 +1502,7 @@ function showZoneTintThenFade(){
    ============================================================================ */
 function pushHistory(){
   if(restoringHistory) return;
+  scheduleDraftSave();   // same moments that make an undo step make a draft
   var json = JSON.stringify(canvas.toJSON(FABRIC_EXTRA_PROPS));
   history = history.slice(0, historyIndex+1);
   history.push(json);
@@ -2068,6 +2094,12 @@ function wireUI(){
     fitStageZoom();
   });
 
+  window.addEventListener("beforeunload", saveDraft);
+  window.addEventListener("pagehide", saveDraft);
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "hidden") saveDraft();
+  });
+
   var resizeDebounce = null;
   window.addEventListener("resize", function(){
     clearTimeout(resizeDebounce);
@@ -2158,21 +2190,102 @@ function closeModal(){
   document.getElementById("modal-overlay").classList.remove("open");
 }
 
+/* ---------------------------------------------------------------------------
+   DRAFT AUTO-SAVE
+   ---------------------------------------------------------------------------
+   A customer can spend an hour on a design; a stray refresh must not cost them
+   that. Every edit writes a draft to this browser, covering EVERY face of the
+   layout (faceDesigns) rather than only the one on screen, so the back of a
+   two-sided product survives too. On the next visit the draft is offered back.
+   --------------------------------------------------------------------------- */
+var DRAFT_KEY = "meaning_draft";
+var bootDraft = null;    // the stored draft, read once before boot can overwrite it
+var draftReady = false;  // saving stays off until the restore offer has been made
+
+function collectAllFaces(){
+  // fold the face being edited into the stored set before writing
+  var all = {};
+  Object.keys(faceDesigns).forEach(function(k){ all[k] = faceDesigns[k]; });
+  all[currentTemplate.id + ":" + currentFaceIndex] = serializeUserObjects();
+  return all;
+}
+
+function saveDraft(){
+  if(!draftReady || !currentTemplate) return false;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      templateId:  currentTemplate.id,
+      faceIndex:   currentFaceIndex,
+      faces:       collectAllFaces(),
+      background:  canvas.backgroundColor || "",
+      savedAt:     new Date().toISOString()
+    }));
+    return true;
+  } catch(e){
+    return false;   // private mode or quota — the export path still works
+  }
+}
+
+var draftTimer = null;
+function scheduleDraftSave(){
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 800);
+}
+
+function readDraft(){
+  try {
+    var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    if(!d || !d.faces) return null;
+    var any = Object.keys(d.faces).some(function(k){ return (d.faces[k]||[]).length; });
+    return any ? d : null;
+  } catch(e){ return null; }
+}
+
+function restoreDraft(d){
+  var t = TEMPLATES.filter(function(x){ return x.id === d.templateId; })[0];
+  if(!t) return;
+  suppressStash = true;
+  faceDesigns = {};
+  Object.keys(d.faces).forEach(function(k){ faceDesigns[k] = d.faces[k]; });
+  var mine = faceDesigns[t.id + ":" + (d.faceIndex || 0)];
+  skipTemplateArt = !!(mine && mine.length);
+  loadTemplate(t, d.faceIndex || 0);
+  skipTemplateArt = false;
+  suppressStash = false;
+  if(d.background) { canvas.backgroundColor = d.background; }
+  if(mine && mine.length) restoreObjects(mine, svgLoadToken);
+}
+
+function offerDraftRestore(){
+  var d = bootDraft;
+  if(!d) return;
+  var t = TEMPLATES.filter(function(x){ return x.id === d.templateId; })[0];
+  var when = "";
+  try {
+    var mins = Math.round((Date.now() - new Date(d.savedAt).getTime())/60000);
+    when = mins < 1 ? "just now" : mins < 60 ? mins+" min ago"
+         : mins < 1440 ? Math.round(mins/60)+" h ago" : Math.round(mins/1440)+" days ago";
+  } catch(e){}
+  var bar = document.getElementById("draft-bar");
+  document.getElementById("draft-text").textContent =
+    "You have unfinished work on " + (t ? t.nameEn : "a layout") + (when ? " — saved " + when : "") + ".";
+  bar.style.display = "flex";
+  document.getElementById("draft-restore").onclick = function(){
+    restoreDraft(d); bar.style.display = "none";
+  };
+  document.getElementById("draft-dismiss").onclick = function(){
+    try { localStorage.removeItem(DRAFT_KEY); } catch(e){}
+    bar.style.display = "none";
+  };
+}
+
 function saveMyDesign(){
   var status = document.getElementById("save-status");
-  try {
-    var snapshot = {
-      templateId: currentTemplate.id,
-      json: canvas.toJSON(["isDieline","isZoneTint","isDecoElement","isCurvedText","curveData","isPlaceholderLabel"]),
-      savedAt: new Date().toISOString()
-    };
-    localStorage.setItem("meaning_saved_design", JSON.stringify(snapshot));
-    exportPNG();
-    status.textContent = "Design saved ✓ 已儲存設計 — PNG downloaded.";
-  } catch(e){
-    exportPNG();
-    status.textContent = "PNG downloaded (couldn't keep a browser copy, but your file is safe).";
-  }
+  var kept = saveDraft();
+  exportPNG();
+  status.textContent = kept
+    ? "Design saved ✓ 已儲存設計 — PNG downloaded."
+    : "PNG downloaded (couldn't keep a browser copy, but your file is safe).";
 }
 
 /* ============================================================================
@@ -2197,19 +2310,45 @@ function dataURLtoBlob(dataURL){
   return new Blob([arr], {type:mime});
 }
 
-function exportPNG(){
-  var vpt = canvas.viewportTransform;
+/* Run fn() with the canvas at its true 1:1 print size, then put the view back.
+   ------------------------------------------------------------------------
+   fitStageZoom sizes the canvas ELEMENT to the on-screen zoomed size
+   (logicalW * scale) and sets an equal zoom, so the two cancel out on screen.
+   Export resets the zoom to 1:1 but used to leave the element at its zoomed
+   size — so at 47% zoom only the top-left 47% of the artwork was captured,
+   and the PDF then stretched that crop across the whole page. The element has
+   to be resized to the full logical size for the duration of the capture. */
+function atPrintScale(fn){
+  var vpt   = canvas.viewportTransform.slice();
+  var zoom  = canvas.getZoom();
+  var elW   = canvas.getWidth(), elH = canvas.getHeight();
+  var fullW = currentTemplate.widthMM  * MM;
+  var fullH = currentTemplate.heightMM * MM;
+  canvas.setZoom(1);
   canvas.setViewportTransform([1,0,0,1,0,0]);
-  var dataURL = canvas.toDataURL({format:"png", multiplier:2});
-  canvas.setViewportTransform(vpt);
+  canvas.setWidth(fullW);
+  canvas.setHeight(fullH);
+  canvas.renderAll();
+  try {
+    return fn(fullW, fullH);
+  } finally {
+    canvas.setWidth(elW);
+    canvas.setHeight(elH);
+    canvas.setZoom(zoom);
+    canvas.setViewportTransform(vpt);
+    canvas.renderAll();
+  }
+}
+
+function exportPNG(){
+  var dataURL = atPrintScale(function(){
+    return canvas.toDataURL({format:"png", multiplier:2});
+  });
   downloadBlob(dataURLtoBlob(dataURL), "meaning-"+productSlug()+"-PREVIEW.png");
 }
 
 function exportSVG(){
-  var vpt = canvas.viewportTransform;
-  canvas.setViewportTransform([1,0,0,1,0,0]);
-  var svg = canvas.toSVG();
-  canvas.setViewportTransform(vpt);
+  var svg = atPrintScale(function(){ return canvas.toSVG(); });
   svg = svg.replace("<svg ", "<!-- Meaning by W · Open in Adobe Illustrator for review -->\n<svg ");
   var blob = new Blob([svg], {type:"image/svg+xml"});
   downloadBlob(blob, "meaning-"+productSlug()+"-VECTOR.svg");
@@ -2224,10 +2363,9 @@ function exportPDF(fromModal){
 
   var doc = new jsPDFCtor({orientation:orientation, unit:"mm", format:[pageW, pageH]});
 
-  var vpt = canvas.viewportTransform;
-  canvas.setViewportTransform([1,0,0,1,0,0]);
-  var dataURL = canvas.toDataURL({format:"png", multiplier: 300/96 * 2}); // ~300dpi-equivalent
-  canvas.setViewportTransform(vpt);
+  var dataURL = atPrintScale(function(){
+    return canvas.toDataURL({format:"png", multiplier: 300/96 * 2}); // ~300dpi-equivalent
+  });
 
   doc.addImage(dataURL, "PNG", bleed, bleed, wMM, hMM, undefined, "FAST");
 
@@ -2253,6 +2391,5 @@ function exportPDF(fromModal){
 
 })();
 </script>
-<script src="en.js"></script>
 </body>
 </html>
