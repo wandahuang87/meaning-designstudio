@@ -1334,11 +1334,20 @@ function buildSvgTemplate(t, faceIndex){
   // ---- printed artwork: logos and lettering the customer may move or delete ----
   if(face.art && !skipTemplateArt){
     var a = face.art;
+    // The artwork's placement is recorded in the face's own millimetres. When a
+    // size override is set in admin the canvas is a different size from the
+    // face, so those figures have to be rescaled by the same ratio the locked
+    // layer is scaled by — otherwise the art is laid out at the face's size on
+    // a differently-sized canvas and lands off the edge.
+    var faceW = (face.widthMM  || t.widthMM)  * MM;
+    var faceH = (face.heightMM || t.heightMM) * MM;
+    var kx = faceW ? targetW / faceW : 1;
+    var ky = faceH ? targetH / faceH : 1;
     fabric.loadSVGFromString(a.svg, function(objects, options){
       if(token !== svgLoadToken) return settle();
       if(objects && objects.length){
-        var boxW = a.wMM * MM, boxH = a.hMM * MM;
-        var x = a.xMM * MM, y = a.yMM * MM;
+        var boxW = a.wMM * MM * kx, boxH = a.hMM * MM * ky;
+        var x = a.xMM * MM * kx, y = a.yMM * MM * ky;
         // "separate" faces hand each logo over on its own so one can be
         // deleted without taking the rest with it
         var pieces = a.separate
